@@ -1,0 +1,10 @@
+# Secrets — NEVER commit. Holds the Apify token + live Slack webhook URLs.
+config.json
+
+# Local run artifacts
+last-run.log
+*.log
+
+# Temp / scratch scripts
+_*.js
+*.tmp

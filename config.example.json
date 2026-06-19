@@ -1,0 +1,18 @@
+{
+  "apifyToken": "PASTE_YOUR_APIFY_API_TOKEN_HERE",
+
+  "_README": "Copy this file to config.json and fill in your real values. config.json is gitignored and must NEVER be committed (it holds live secrets). slackWebhookUrl is the ACTIVE destination used by manual runs AND the scheduled task; copy _slackWebhookUrl_PROD into it to go live, or _slackWebhookUrl_TEST to test.",
+  "slackWebhookUrl": "PASTE_ACTIVE_SLACK_INCOMING_WEBHOOK_URL_HERE",
+  "_slackWebhookUrl_TEST": "PASTE_TEST_CHANNEL_WEBHOOK_URL_HERE",
+  "_slackWebhookUrl_PROD": "PASTE_PRODUCTION_CHANNEL_WEBHOOK_URL_HERE",
+
+  "weekStartsOn": "Monday",
+  "timezone": "Central Standard Time",
+
+  "_dialQualityNote": "Anti-gaming. The first graceDials dials always count in full. Dials BEYOND that are credited proportionally to CRM talk: credit% = min(100, (talk-per-dial / minTalkPerDial)). minTalkPerDial is CRM talk MINUTES per dial (0.33 = ~20 sec). Talk & queue time are never reduced. Set enabled=false to turn off.",
+  "dialQualityCheck": {
+    "enabled": false,
+    "minTalkPerDial": 0.33,
+    "graceDials": 50
+  }
+}
