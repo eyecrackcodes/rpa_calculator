@@ -188,6 +188,11 @@ foreach ($r in @($items)) {
   $a.rpa     += [double]$r.rpa_minutes
 }
 
+# Scrape-health flags from the actor (crm_ok / icd_ok). Missing field = treat as OK
+# (backward compatible). Used to warn instead of silently posting understated numbers.
+$crmFailed = @($items | Where-Object { $_.crm_ok -eq $false }).Count -gt 0
+$icdFailed = @($items | Where-Object { $_.icd_ok -eq $false }).Count -gt 0
+
 # --------------------------------------------------------------------------
 # 6b. Dial-quality adjustment (anti-gaming). The first $dqGrace dials always count
 #     in full (a normal day of unanswered calls is fine). Dials BEYOND the grace are
@@ -250,10 +255,15 @@ else {
   }
   $topText = $topLines -join "`n"
 
-  # Aligned monospace leaderboard table - mirrors the spreadsheet column order,
-  # plus an Hours column (RPA / 60).
-  $fmt    = '{0,-2} {1,-18} {2,6} {3,7} {4,6} {5,6} {6,6}'
-  $head   = ($fmt -f '#', 'Agent', 'Queue', 'Dialpad', 'Calls', 'Talk', 'Hours')
+  # Aligned monospace leaderboard table. When the dial-quality rule is ON, an "Adj" column
+  # shows dial-minutes deducted (anti-gaming) - blank where no adjustment applies.
+  if ($dqEnabled) {
+    $fmt  = '{0,-2} {1,-18} {2,6} {3,7} {4,6} {5,6} {6,5} {7,6}'
+    $head = ($fmt -f '#', 'Agent', 'Queue', 'Dialpad', 'Calls', 'Talk', 'Adj', 'Hours')
+  } else {
+    $fmt  = '{0,-2} {1,-18} {2,6} {3,7} {4,6} {5,6} {6,6}'
+    $head = ($fmt -f '#', 'Agent', 'Queue', 'Dialpad', 'Calls', 'Talk', 'Hours')
+  }
   $rule   = '-' * $head.Length
   $rows   = @($head, $rule)
   $rank   = 0
@@ -262,9 +272,16 @@ else {
     $nm = $a.name
     if ($nm.Length -gt 18) { $nm = $nm.Substring(0, 18) }
     $hrs = '{0:N1}' -f ($a.rpa / 60)
-    $rows += ($fmt -f $rank, $nm,
-                [math]::Round($a.queue), [math]::Round($a.dpTalk), [math]::Round($a.dials),
-                [math]::Round($a.crmTalk), $hrs)
+    if ($dqEnabled) {
+      $adj = if ([math]::Round($a.deducted) -ge 1) { '-' + [math]::Round($a.deducted) } else { '' }
+      $rows += ($fmt -f $rank, $nm,
+                  [math]::Round($a.queue), [math]::Round($a.dpTalk), [math]::Round($a.dials),
+                  [math]::Round($a.crmTalk), $adj, $hrs)
+    } else {
+      $rows += ($fmt -f $rank, $nm,
+                  [math]::Round($a.queue), [math]::Round($a.dpTalk), [math]::Round($a.dials),
+                  [math]::Round($a.crmTalk), $hrs)
+    }
   }
 
   # Chunk rows so no single Slack section exceeds ~2800 chars
@@ -300,6 +317,15 @@ else {
 # Assemble blocks as raw JSON (controlled escaping keeps emoji + alignment intact)
 $blocks = @()
 $blocks += ('{"type":"header","text":{"type":"plain_text","text":"' + (ConvertTo-JsonString $headerText) + '","emoji":true}}')
+# Scrape-failure banner (prominent, right under the header) so understated numbers are never
+# mistaken for real ones. Daily totals re-scrape, so the next good run recovers the data.
+if ($crmFailed -or $icdFailed) {
+  $w = @()
+  if ($crmFailed) { $w += "*CRM data did not load this run* - Calls & CRM talk are understated." }
+  if ($icdFailed) { $w += "*ICD data did not load this run* - queue time is understated." }
+  $warnText = ":rotating_light: " + ($w -join "  ") + "  The next scheduled run will recover it."
+  $blocks += ('{"type":"section","text":{"type":"mrkdwn","text":"' + (ConvertTo-JsonString $warnText) + '"}}')
+}
 if ($summaryText -ne '') {
   $blocks += ('{"type":"section","text":{"type":"mrkdwn","text":"' + (ConvertTo-JsonString $summaryText) + '"}}')
 }
